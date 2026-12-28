@@ -15,7 +15,7 @@ const EventLoopError = error{UnallocatedEventLoopError} || std.mem.Allocator.Err
 
 pub const EventLoop = struct {
     const Self = @This();
-    var current_event_loop: ?*Self = undefined;
+    var current_event_loop: ?*Self = null;
 
     pub fn get_event_loop(allocator: std.mem.Allocator, io: std.Io) !*Self {
         if (current_event_loop) |loop| {
@@ -23,12 +23,15 @@ pub const EventLoop = struct {
             return loop;
         }
         const new_event_loop = try allocator.create(EventLoop);
+        errdefer allocator.destroy(new_event_loop);
         new_event_loop.running = false;
 
         const timers = try allocator.create(Timers.TimerQueue);
+        errdefer allocator.destroy(timers);
         timers.init();
 
         const pending_queue = try allocator.create(LinkedList.DoublyLinkedList(Callback));
+        errdefer allocator.destroy(pending_queue);
         pending_queue.init();
 
         new_event_loop.timers = timers;
@@ -40,7 +43,7 @@ pub const EventLoop = struct {
     }
 
     pub fn deinit(self: *EventLoop, allocator: std.mem.Allocator) void {
-        if (current_event_loop != null and current_event_loop == self) {
+        if (current_event_loop != null) {
             self.timers.init();
             self.pending_queue.init();
             allocator.destroy(self.timers);
@@ -51,6 +54,7 @@ pub const EventLoop = struct {
     }
 
     fn update_loop_time(self: *EventLoop) void {
+        //TODO: Update the loop time based on the actual elapsed time instead of a fixed duration.
         self.event_loop_context.time = self.event_loop_context.time.addDuration(.{ .raw = std.Io.Duration.fromMilliseconds(301), .clock = .boot });
     }
     pub fn schedule_timer(self: *EventLoop, t: *Timers.TimerQueue.Node) void {
@@ -94,7 +98,8 @@ test "event_loop.get_event_loop" {
 test "event_loop.deinit" {
     const event_loop = try EventLoop.get_event_loop(std.testing.allocator, std.testing.io);
     event_loop.deinit(std.testing.allocator);
-    try std.testing.expect(event_loop == null);
+   try std.testing.expect(EventLoop.current_event_loop == null);
+   
 }
 
 test "event_loop.schedule_timer" {

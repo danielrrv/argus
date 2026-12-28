@@ -25,7 +25,7 @@ pub const Timers = struct {
         var current = queue.peek();
         while (current != queue) {
             // When the current node is longer in time than the t node in time
-            if (TimerQueue.Node.fromQueue(current).data.time_ms > t.data.time_ms or current.next == queue) {
+            if (TimerQueue.Node.fromQueue(current).data.time_ms + event_loop_ctx.time.toDuration(.boot).raw > t.data.time_ms + event_loop_ctx.time.toDuration(.boot).raw  or current.next == queue) {
                 break;
             }
             current = current.next;
@@ -50,7 +50,7 @@ pub const Timers = struct {
         ready_timer_queue.init();
         var node = queue.peek();
         // Since the queue is ordered from least to most schedule time, if timers schudule_schedule is in the future, just break.
-        while (!queue.is_empty() and Timestamp.compare(event_loop_ctx.time, .gt, TimerQueue.Node.fromQueue(node).data.schedule_time)) : (node = queue.peek()) {
+        while (!queue.is_empty() and Timestamp.compare(event_loop_ctx.time, .gte, TimerQueue.Node.fromQueue(node).data.schedule_time)) : (node = queue.peek()) {
             const nd = queue.shift();
             if (nd) |d| {
                 ready_timer_queue.add_at_end(&d.queue);
@@ -60,9 +60,10 @@ pub const Timers = struct {
         // Consume all expired timers and remove them from queue.
         while (!ready_timer_queue.is_empty()) {
             const _node = ready_timer_queue.peek();
+            const n = TimerQueue.Node.fromQueue(_node);
+             var handle = n.data;
             _ = ready_timer_queue.shift();
-            var handle = TimerQueue.Node.fromQueue(_node).data;
-            handle.expired = true;
+            n.data.expired = true;
             try handle.handler(handle.handler_args);
         }
     }
